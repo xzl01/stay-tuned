@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 
-import { useEffect, useRef, useState } from 'react';
-import { useAppStore, type ExtraStatus } from '../state/AppStore';
+import { memo, useEffect, useRef, useState, type Ref } from 'react';
+import { useAppStore, usePlaybackTime, type ExtraStatus } from '../state/AppStore';
 import { CoverArt } from './CoverArt';
 import { Icon } from './Icon';
 import { Spinner, Switch } from './ui/Primitives';
@@ -9,7 +9,7 @@ import { LiveSpectrum } from './LiveSpectrum';
 import { balanceHeadline, formatTime, formatDate, pad2 } from '../lib/format';
 import { showDisplayTitle } from '../lib/shows';
 import { stationImage } from '../lib/stations';
-import type { Episode, Show, Station } from '../types';
+import type { Episode, Show, Station, TranscriptLine } from '../types';
 
 function FavoriteButton() {
   const { current, isFavorite, toggleFavorite } = useAppStore();
@@ -45,6 +45,39 @@ function EpisodeMeta({ episode }: { episode: Episode }) {
   if (episode.duration) parts.push(formatTime(episode.duration));
   return <span className="episode-meta">{parts.join(' · ')}</span>;
 }
+
+/**
+ * One transcript row. Playback ticks the store about once a second and the list
+ * re-renders with it; memoising the row keeps that to the two lines whose
+ * "active" state actually changed instead of re-rendering every line of a long
+ * transcript.
+ */
+const TranscriptRow = memo(function TranscriptRow({
+  line,
+  active,
+  onSeek,
+  activeRef,
+}: {
+  line: TranscriptLine;
+  active: boolean;
+  onSeek: (seconds: number) => void;
+  activeRef?: Ref<HTMLButtonElement>;
+}) {
+  return (
+    <li className={active ? 'is-active' : undefined}>
+      <button
+        ref={activeRef}
+        type="button"
+        className="transcript-line"
+        aria-current={active ? 'true' : undefined}
+        onClick={() => onSeek(line.start + 0.1)}
+      >
+        <span className="transcript-time">{formatTime(line.start)}</span>
+        <span className="transcript-text">{line.text}</span>
+      </button>
+    </li>
+  );
+});
 
 export function TranscriptList({
   episode,
@@ -146,23 +179,15 @@ export function TranscriptList({
   return (
     <div className={`transcript-scroll ${compact ? 'is-compact' : ''}`} ref={scrollRef}>
       <ol className="transcript-list">
-        {lines.map((line, index) => {
-          const active = index === activeIndex;
-          return (
-            <li key={`${line.start}-${index}`} className={active ? 'is-active' : undefined}>
-              <button
-                ref={active ? activeRef : undefined}
-                type="button"
-                className="transcript-line"
-                aria-current={active ? 'true' : undefined}
-                onClick={() => seek(line.start + 0.1)}
-              >
-                <span className="transcript-time">{formatTime(line.start)}</span>
-                <span className="transcript-text">{line.text}</span>
-              </button>
-            </li>
-          );
-        })}
+        {lines.map((line, index) => (
+          <TranscriptRow
+            key={`${line.start}-${index}`}
+            line={line}
+            active={index === activeIndex}
+            onSeek={seek}
+            activeRef={index === activeIndex ? activeRef : undefined}
+          />
+        ))}
       </ol>
       {!playback.isPlaying && activeIndex < 0 ? (
         <button type="button" className="transcript-start" onClick={() => seek(lines[0].start)}>
@@ -179,14 +204,18 @@ export function ChapterList({
   status,
   error,
   onRetry,
+  onPick,
 }: {
   episode: Episode;
   compact?: boolean;
   status?: ExtraStatus;
   error?: string;
   onRetry?: () => void;
+  /** Called after a chapter is picked; the sheet uses it to close itself. */
+  onPick?: () => void;
 }) {
   const { playback, seek, currentChapterIndex } = useAppStore();
+  const playbackTime = usePlaybackTime();
   const chapters = episode.chapters ?? [];
   if (!chapters.length) {
     if (status === 'loading' || status === 'idle') {
@@ -224,11 +253,17 @@ export function ChapterList({
         const active = index === currentChapterIndex;
         const progress =
           active && end > chapter.start
-            ? Math.min(100, Math.max(0, ((playback.currentTime - chapter.start) / (end - chapter.start)) * 100))
+            ? Math.min(100, Math.max(0, ((playbackTime - chapter.start) / (end - chapter.start)) * 100))
             : 0;
         return (
           <li key={`${chapter.start}-${chapter.title}`} className={active ? 'is-active' : undefined}>
-            <button type="button" onClick={() => seek(chapter.start + 0.05)}>
+            <button
+              type="button"
+              onClick={() => {
+                seek(chapter.start + 0.05);
+                onPick?.();
+              }}
+            >
               <span className="chapter-list-number">{pad2(index + 1)}</span>
               <span className="chapter-list-copy">
                 <span className="chapter-list-title">{chapter.title}</span>

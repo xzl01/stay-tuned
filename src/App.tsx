@@ -1,17 +1,59 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { AppStoreProvider, useAppStore } from './state/AppStore';
 import { useIsMobile } from './hooks/useMediaQuery';
 import { DesktopPlayer } from './components/DesktopPlayer';
 import { MobilePlayer } from './components/MobilePlayer';
-import { LibrarySheet } from './components/LibrarySheet';
-import { QueueSheet } from './components/QueueSheet';
-import { ServerSheet } from './components/ServerSheet';
-import { DataSheet } from './components/DataSheet';
-import { CacheSheet } from './components/CacheSheet';
-import { SettingsSheet } from './components/SettingsSheet';
 import { ToastStack } from './components/ui/Primitives';
+
+// The six sheets are only needed after a tap. Keeping them out of the initial
+// bundle leaves the first paint with just the player; AppShell warms the
+// chunks once the page is idle so the first open is still instant.
+const LibrarySheet = lazy(() => import('./components/LibrarySheet').then((m) => ({ default: m.LibrarySheet })));
+const QueueSheet = lazy(() => import('./components/QueueSheet').then((m) => ({ default: m.QueueSheet })));
+const ServerSheet = lazy(() => import('./components/ServerSheet').then((m) => ({ default: m.ServerSheet })));
+const DataSheet = lazy(() => import('./components/DataSheet').then((m) => ({ default: m.DataSheet })));
+const CacheSheet = lazy(() => import('./components/CacheSheet').then((m) => ({ default: m.CacheSheet })));
+const SettingsSheet = lazy(() => import('./components/SettingsSheet').then((m) => ({ default: m.SettingsSheet })));
+
+/** Keep a lazy sheet mounted long enough for its slide-out to finish. */
+function useSheetPresence(open: boolean) {
+  const [present, setPresent] = useState(open);
+  useEffect(() => {
+    if (open) {
+      setPresent(true);
+      return undefined;
+    }
+    const timer = window.setTimeout(() => setPresent(false), 420);
+    return () => window.clearTimeout(timer);
+  }, [open]);
+  return present;
+}
+
+/** Warm the deferred sheet chunks after the player has settled. */
+function useSheetWarmup() {
+  useEffect(() => {
+    const warm = () => {
+      void import('./components/LibrarySheet');
+      void import('./components/QueueSheet');
+      void import('./components/SettingsSheet');
+      void import('./components/ServerSheet');
+      void import('./components/DataSheet');
+      void import('./components/CacheSheet');
+    };
+    const idle = (window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    }).requestIdleCallback;
+    if (typeof idle === 'function') {
+      const id = idle(warm, { timeout: 4000 });
+      return () => (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(warm, 1800);
+    return () => window.clearTimeout(timer);
+  }, []);
+}
 import { Receiver3DEggContext } from './hooks/usePlayEasterEgg';
 import { STATIC_DEMO } from './lib/env';
 import { pushSystemBars } from './lib/engine/harmonyChrome';
@@ -46,6 +88,13 @@ function AppShell() {
   const [dataOpen, setDataOpen] = useState(false);
   const [cacheOpen, setCacheOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  useSheetWarmup();
+  const libraryPresent = useSheetPresence(libraryOpen);
+  const queuePresent = useSheetPresence(queueOpen);
+  const serverPresent = useSheetPresence(serverOpen);
+  const dataPresent = useSheetPresence(dataOpen);
+  const cachePresent = useSheetPresence(cacheOpen);
+  const settingsPresent = useSheetPresence(settingsOpen);
   const closeReceiver3D = useCallback(() => {
     setReceiver3DOpen(false);
     requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('[data-testid="receiver-play"]')?.focus({ preventScroll: true }));
@@ -177,34 +226,42 @@ function AppShell() {
         />
       )}
 
-      <LibrarySheet
-        open={libraryOpen}
-        onClose={() => setLibraryOpen(false)}
-        onOpenSettings={() => {
-          setLibraryOpen(false);
-          setSettingsOpen(true);
-        }}
-      />
-      <QueueSheet open={queueOpen} onClose={() => setQueueOpen(false)} onBrowse={openLibrary} />
-      <ServerSheet open={serverOpen} onClose={() => setServerOpen(false)} />
-      <DataSheet open={dataOpen} onClose={() => setDataOpen(false)} />
-      <CacheSheet open={cacheOpen} onClose={() => setCacheOpen(false)} />
-      <SettingsSheet
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        onOpenCache={() => {
-          setSettingsOpen(false);
-          setCacheOpen(true);
-        }}
-        onOpenData={() => {
-          setSettingsOpen(false);
-          setDataOpen(true);
-        }}
-        onOpenServer={() => {
-          setSettingsOpen(false);
-          setServerOpen(true);
-        }}
-      />
+      <Suspense fallback={null}>
+        {libraryPresent ? (
+          <LibrarySheet
+            open={libraryOpen}
+            onClose={() => setLibraryOpen(false)}
+            onOpenSettings={() => {
+              setLibraryOpen(false);
+              setSettingsOpen(true);
+            }}
+          />
+        ) : null}
+        {queuePresent ? (
+          <QueueSheet open={queueOpen} onClose={() => setQueueOpen(false)} onBrowse={openLibrary} />
+        ) : null}
+        {serverPresent ? <ServerSheet open={serverOpen} onClose={() => setServerOpen(false)} /> : null}
+        {dataPresent ? <DataSheet open={dataOpen} onClose={() => setDataOpen(false)} /> : null}
+        {cachePresent ? <CacheSheet open={cacheOpen} onClose={() => setCacheOpen(false)} /> : null}
+        {settingsPresent ? (
+          <SettingsSheet
+            open={settingsOpen}
+            onClose={() => setSettingsOpen(false)}
+            onOpenCache={() => {
+              setSettingsOpen(false);
+              setCacheOpen(true);
+            }}
+            onOpenData={() => {
+              setSettingsOpen(false);
+              setDataOpen(true);
+            }}
+            onOpenServer={() => {
+              setSettingsOpen(false);
+              setServerOpen(true);
+            }}
+          />
+        ) : null}
+      </Suspense>
       <ToastStack />
 
     </div>

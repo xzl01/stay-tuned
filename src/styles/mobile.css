@@ -283,14 +283,16 @@
     width: calc(100% + 44px);
     margin: auto -22px 0;
     padding: 10px 22px calc(10px + var(--safe-bottom));
+    /* The bar really pins to the bottom (see base.css), so programme text
+       scrolls underneath it. Keep it opaque enough that the progress row stays
+       readable and fade only the top edge; a full-height glass blur would have
+       to re-blur the scrolling page on every frame for no visible gain. */
     background: linear-gradient(
       to top,
-      color-mix(in srgb, var(--page) 96%, transparent) 0%,
-      color-mix(in srgb, var(--page) 88%, transparent) 62%,
+      color-mix(in srgb, var(--page) 97%, transparent) 0%,
+      color-mix(in srgb, var(--page) 97%, transparent) calc(100% - 18px),
       color-mix(in srgb, var(--page) 0%, transparent) 100%
     );
-    backdrop-filter: blur(9px);
-    -webkit-backdrop-filter: blur(9px);
   }
 
   .transport--mobile .progress-rail {
@@ -531,9 +533,10 @@
 
 .mobile-wave.has-spectrum i {
   animation: none;
+  height: var(--spectrum-max, 24px);
   opacity: 0.78;
-  transition: height 0.08s linear;
-  will-change: height;
+  transition: transform 0.08s linear;
+  will-change: transform;
 }
 
 /* Horizontal gutters honour the display cutout in landscape. The value still

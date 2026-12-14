@@ -218,6 +218,7 @@
   gap: 1px;
 }
 
+
 .transcript-line {
   width: 100%;
   display: grid;
@@ -810,8 +811,8 @@
 /* Live analyser state replaces the decorative breathing animation. */
 .radio-scope-bars.has-spectrum i {
   animation: none;
-  transform: none;
+  height: var(--spectrum-max, 54px);
   opacity: 0.78;
-  transition: height 0.08s linear;
-  will-change: height;
+  transition: transform 0.08s linear;
+  will-change: transform;
 }

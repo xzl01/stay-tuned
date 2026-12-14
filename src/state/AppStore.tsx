@@ -199,6 +199,14 @@ interface AppStoreValue {
 
 const AppStoreContext = createContext<AppStoreValue | null>(null);
 
+/**
+ * The 1 Hz playback clock lives in its own context. Keeping it out of the main
+ * store value lets the rest of the store stay referentially stable between
+ * ticks, so components that only care about "is it playing" do not re-render
+ * once a second. Components that draw the clock call usePlaybackTime().
+ */
+const PlaybackTimeContext = createContext<number>(0);
+
 const STATION_COVERS = ['signal', 'night', 'dune', 'field', 'window', 'ridge'] as const;
 
 function coverForStation(name: string): (typeof STATION_COVERS)[number] {
@@ -1960,6 +1968,20 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   // Derived outside the memo so the context value can depend on it directly.
   const resolvedTheme = resolveTheme(data.preferences.theme, systemDark);
 
+  // Everything in the snapshot except the clock. Only a real state change
+  // (play / pause / load / duration / buffer / error) gives this a new identity.
+  const playbackStable = useMemo<PlaybackSnapshot>(
+    () => ({
+      isPlaying: playback.isPlaying,
+      isLoading: playback.isLoading,
+      currentTime: 0,
+      duration: playback.duration,
+      buffered: playback.buffered,
+      error: playback.error,
+    }),
+    [playback.isPlaying, playback.isLoading, playback.duration, playback.buffered, playback.error],
+  );
+
   const value = useMemo<AppStoreValue>(
     () => ({
       shows: data.shows,
@@ -1974,7 +1996,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       hapticsAvailable,
       backScreenAvailable,
       setBackScreen,
-      playback,
+      playback: playbackStable,
       sleep,
       sleepRemaining,
       currentChapterIndex,
@@ -2040,7 +2062,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       data.preferences,
       current,
       currentKey,
-      playback,
+      playbackStable,
       sleep,
       sleepRemaining,
       currentChapterIndex,
@@ -2099,6 +2121,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
 
   return (
     <AppStoreContext.Provider value={value}>
+      <PlaybackTimeContext.Provider value={playback.currentTime}>
       <audio
         ref={audioEl}
         preload="metadata"
@@ -2254,6 +2277,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
         }}
       />
       {children}
+      </PlaybackTimeContext.Provider>
     </AppStoreContext.Provider>
   );
 }
@@ -2262,4 +2286,9 @@ export function useAppStore(): AppStoreValue {
   const value = useContext(AppStoreContext);
   if (!value) throw new Error('useAppStore must be used inside <AppStoreProvider>');
   return value;
+}
+
+/** The live playback clock (seconds). Subscribes only to the once-a-second tick. */
+export function usePlaybackTime(): number {
+  return useContext(PlaybackTimeContext);
 }

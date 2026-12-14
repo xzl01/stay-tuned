@@ -67,7 +67,9 @@ export function ChaptersSheet({ open, onClose, transitionName }: ChaptersSheetPr
               {formatTime(current.episode.chapters?.[currentChapterIndex]?.start ?? 0)}
             </span>
           </div>
-          <ChapterList episode={current.episode} />
+          {/* Picking a chapter is a decision: close like the station picker does,
+              so the listener lands back on the player instead of a sheet. */}
+          <ChapterList episode={current.episode} onPick={onClose} />
           {current.episode.chapters?.length ? (
             <button
               type="button"

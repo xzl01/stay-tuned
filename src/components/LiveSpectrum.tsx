@@ -26,8 +26,9 @@ function fallbackHeight(mode: SpectrumMode, index: number): number {
 }
 
 /**
- * Log-spaced spectrum bars driven by the real audio analyser. Heights are
- * written directly to the DOM so 60fps audio animation never re-renders React.
+ * Log-spaced spectrum bars driven by the real audio analyser. Levels are
+ * written directly to the DOM so the animation never re-renders React, and
+ * they use transform: scaleY() over a fixed bar box so a frame costs no layout.
  */
 export function LiveSpectrum({ bars, active, className, mode = 'scope' }: LiveSpectrumProps) {
   const { spectrumReady, spectrumBlocked, readSpectrum } = useAppStore();
@@ -41,23 +42,40 @@ export function LiveSpectrum({ bars, active, className, mode = 'scope' }: LiveSp
     if (!container || !elements.length) return;
 
     const range = RANGES[mode];
-    const setFloor = () => {
-      elements.forEach((element) => {
-        if (!element) return;
-        element.style.height = `${range.floor}px`;
-      });
+    // Real levels scale a fixed-height bar box about its centre. Writing
+    // height instead would re-lay out the flex row on every frame; a scale is
+    // composited and lands in the same place (the rows are centre-aligned).
+    container.style.setProperty('--spectrum-max', `${range.max}px`);
+    const setLevel = (index: number, height: number) => {
+      const element = elements[index];
+      if (element) element.style.transform = `scaleY(${(height / range.max).toFixed(3)})`;
     };
-
-    if (!spectrumReady || spectrumBlocked) {
+    const setFloor = () => {
+      elements.forEach((_, index) => setLevel(index, range.floor));
+    };
+    const showFallback = () => {
       container.classList.remove('has-spectrum');
       elements.forEach((element, index) => {
         if (!element) return;
+        element.style.transform = '';
         element.style.height = `${fallbackHeight(mode, index)}px`;
       });
+    };
+    const enterSpectrum = () => {
+      // The box height now comes from --spectrum-max: drop any inline height
+      // left over from the decorative state.
+      elements.forEach((element) => {
+        if (element) element.style.height = '';
+      });
+      container.classList.add('has-spectrum');
+    };
+
+    if (!spectrumReady || spectrumBlocked) {
+      showFallback();
       return;
     }
 
-    container.classList.add('has-spectrum');
+    enterSpectrum();
     if (!active) {
       levelsRef.current = Array.from({ length: bars }, () => 0);
       setFloor();
@@ -76,20 +94,21 @@ export function LiveSpectrum({ bars, active, className, mode = 'scope' }: LiveSp
     // seconds of that we stop pretending and hand back to the CSS animation.
     const SILENT_FRAME_LIMIT = 150;
     let silentFrames = 0;
-    const showFallback = () => {
-      container.classList.remove('has-spectrum');
-      elements.forEach((element, index) => {
-        if (!element) return;
-        element.style.height = `${fallbackHeight(mode, index)}px`;
-      });
-    };
     let frame = 0;
+    let lastPaint = 0;
 
     // 安卓的频段来自原生音频管线：安静或缓冲时读到 0 是正常的，
     // 不能像跨域 Web Audio 那样判死刑并永久退回装饰柱。
     const nativeSpectrum = isNativePlatform();
 
-    const tick = () => {
+    const tick = (now: number) => {
+      // ~30 fps is plenty for the bar texture and halves the style writes
+      // while the rest of the page is playing.
+      if (now - lastPaint < 30) {
+        frame = window.requestAnimationFrame(tick);
+        return;
+      }
+      lastPaint = now;
       if (!readSpectrum(data)) {
         setFloor();
         frame = window.requestAnimationFrame(tick);
@@ -137,11 +156,7 @@ export function LiveSpectrum({ bars, active, className, mode = 'scope' }: LiveSp
         const previous = levels[index] ?? 0;
         const next = target > previous ? previous + (target - previous) * 0.62 : previous + (target - previous) * 0.2;
         levels[index] = next;
-        const element = elements[index];
-        if (element) {
-          const height = range.min + next * (range.max - range.min);
-          element.style.height = `${height.toFixed(1)}px`;
-        }
+        setLevel(index, range.min + next * (range.max - range.min));
       }
 
       frame = window.requestAnimationFrame(tick);

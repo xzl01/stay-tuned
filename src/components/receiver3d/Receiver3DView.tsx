@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useAppStore } from '../../state/AppStore';
+import { useAppStore, usePlaybackTime } from '../../state/AppStore';
 import { formatTime, pad2 } from '../../lib/format';
 import { Icon } from '../Icon';
 import { createReceiverScene, type ReceiverScene, type ReceiverSceneState, type ReceiverView } from './scene';
@@ -9,6 +9,7 @@ import './receiver3d.css';
 
 export default function Receiver3DView({ onClose, onOpenQueue }: { onClose: () => void; onOpenQueue: () => void }) {
   const { current, playback, prefs, currentChapterIndex, togglePlay, previous, next, seek, setVolume } = useAppStore();
+  const playbackTime = usePlaybackTime();
   const hostRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<ReceiverScene | null>(null);
   const [view, setView] = useState<ReceiverView | null>('three-quarter');
@@ -28,7 +29,7 @@ export default function Receiver3DView({ onClose, onOpenQueue }: { onClose: () =
     sourceKey: current?.key ?? 'empty', theme: prefs.theme,
     chapter: Math.max(0, currentChapterIndex), chapters, canTune,
     volume: prefs.volume, playing: playback.isPlaying, loading: playback.isLoading,
-    time: current?.kind === 'radio' ? 'LIVE' : formatTime(playback.currentTime), line,
+    time: current?.kind === 'radio' ? 'LIVE' : formatTime(playbackTime), line,
   };
   const latest = useRef({ snapshot, togglePlay, previous, next, seek, setVolume, onOpenQueue });
   latest.current = { snapshot, togglePlay, previous, next, seek, setVolume, onOpenQueue };
@@ -68,7 +69,7 @@ export default function Receiver3DView({ onClose, onOpenQueue }: { onClose: () =
 
   useEffect(() => {
     sceneRef.current?.update(snapshot);
-  }, [current, currentChapterIndex, chapters, prefs.theme, prefs.volume, playback.currentTime, playback.isPlaying, playback.isLoading]);
+  }, [current, currentChapterIndex, chapters, prefs.theme, prefs.volume, playbackTime, playback.isPlaying, playback.isLoading]);
 
   return (
     <div className="receiver-3d-inline" onKeyDown={event => {

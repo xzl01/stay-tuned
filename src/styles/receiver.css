@@ -24,6 +24,14 @@
   --rx-slot-rim: #bbb8a7;
 }
 
+/* Desktop: the cabinet keeps its 1.64 aspect ratio, so capping the width by the
+   height left over after the fixed stack keeps the whole card inside a short
+   window. --receiver-chrome is budgeted on .desktop-app in shell.css; without
+   it the receiver simply fills its column. */
+.receiver--desktop {
+  width: min(100%, max(480px, calc((100svh - var(--receiver-chrome, 0px)) * 1.64)));
+}
+
 .receiver::after {
   content: '';
   position: absolute;
@@ -226,14 +234,16 @@
 }
 
 .lcd-time {
-  font-size: 18px;
+  /* Scales with the cabinet so a narrower receiver shows the same number of
+     characters instead of clipping the line sooner. */
+  font-size: clamp(12px, 2.78cqw, 18px);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
 .lcd-index,
 .lcd-line {
-  font-size: 16px;
+  font-size: clamp(11px, 2.47cqw, 16px);
   line-height: 1;
   white-space: nowrap;
 }
@@ -809,6 +819,12 @@ html[data-mode='flat'][data-theme='dark'] .player-card::after {
   .current-chapter--desktop .current-chapter-kicker { flex-basis: 165px; font-size: 14px; }
   .current-chapter--desktop .current-chapter-value { font-size: 15px; gap: 8px; }
   .current-chapter--desktop .current-chapter-number { font-size: 11px; }
+}
+
+/* Short laptop windows: tighten the chapter row so the transport keeps its
+   room (shell.css budgets the smaller block as --chapter-block). */
+@media (min-width: 1024px) and (max-height: 880px) {
+  .current-chapter--desktop { margin-top: 22px; padding: 16px 4px 14px; }
 }
 
 @media (max-width: 360px) {

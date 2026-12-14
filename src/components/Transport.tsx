@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { useAppStore } from '../state/AppStore';
+import { useAppStore, usePlaybackTime } from '../state/AppStore';
 import { formatTime, percent } from '../lib/format';
 import { showDisplayTitle } from '../lib/shows';
 import { Icon } from './Icon';
@@ -11,7 +11,8 @@ import { usePlayEasterEgg } from '../hooks/usePlayEasterEgg';
 import { pulse } from '../lib/haptics';
 
 function useScrubber(max: number) {
-  const { playback, seek } = useAppStore();
+  const { seek } = useAppStore();
+  const time = usePlaybackTime();
   const [draft, setDraft] = useState<number | null>(null);
   const draftRef = useRef<number | null>(null);
 
@@ -47,7 +48,7 @@ function useScrubber(max: number) {
   }, [draft, seek]);
 
   return {
-    value: draft ?? playback.currentTime,
+    value: draft ?? time,
     draft,
     max,
     setDraftValue,

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 
 import { useContext, useEffect, useMemo, useState } from 'react';
-import { useAppStore } from '../state/AppStore';
+import { useAppStore, usePlaybackTime } from '../state/AppStore';
 import { formatTime, pad2 } from '../lib/format';
 import { Icon } from './Icon';
 import { Lcd } from './hardware/Lcd';
@@ -27,6 +27,7 @@ export function Receiver({ variant, onOpenQueue }: ReceiverProps) {
     seek,
     setVolume,
   } = useAppStore();
+  const playbackTime = usePlaybackTime();
   const [previewChapter, setPreviewChapter] = useState<number | null>(null);
   const playGesture = usePlayEasterEgg(togglePlay);
   const egg = useContext(Receiver3DEggContext);
@@ -45,7 +46,7 @@ export function Receiver({ variant, onOpenQueue }: ReceiverProps) {
   const activeChapter = chapters[displayedChapterIndex];
   const hasChapterFader = !isRadio && chapters.length > 1;
 
-  const lcdTime = isRadio ? 'LIVE' : formatTime(playback.currentTime);
+  const lcdTime = isRadio ? 'LIVE' : formatTime(playbackTime);
   const lcdLine = (() => {
     if (isRadio) return current.station.name;
     if (current?.kind === 'episode') return activeChapter?.title || '完整节目';

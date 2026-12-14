@@ -496,7 +496,7 @@ html[data-mode='flat'] .play-pill {
 
 .live-rail-line.has-spectrum i {
   animation: none;
-  transform: none;
-  transition: height 0.08s linear;
-  will-change: height;
+  height: var(--spectrum-max, 11px);
+  transition: transform 0.08s linear;
+  will-change: transform;
 }
